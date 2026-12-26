@@ -20,7 +20,49 @@ $('ct').textContent=S.ct_side_round_wins??'—';$('ts').textContent=S.t_side_rou
 $('pc').textContent=(D.players||[]).length+'/10';$('players').innerHTML='';(D.players||[]).forEach(p=>{let d=document.createElement('div');d.className='player';d.textContent=(p.side||'')+' · '+(p.name||p.steamid||'Player');$('players').append(d)});
 $('events').innerHTML='';(D.kills||[]).slice().sort((a,b)=>n(b.tick)-n(a.tick)).slice(0,14).forEach(k=>{let d=document.createElement('div');d.className='event';d.textContent=fmt(Math.max(0,(n(k.tick)-matchStart)/rate))+' · '+(k.attacker_name||'?')+' → '+(k.victim_name||'?')+' · '+(k.weapon||'kill');$('events').append(d)});
 let ticks=snaps.map(s=>n(s.tick));min=ticks.length?Math.min(...ticks):0;max=ticks.length?Math.max(...ticks):1;matchStart=n(rounds[0]?.start_tick)||min;tick=min;$('seek').min=min;$('seek').max=max;$('seek').value=min;$('roundlist').innerHTML='';rounds.forEach((r,i)=>{let b=document.createElement('button');b.className='round';b.textContent='R'+(r.round_num||i+1);b.onclick=()=>{tick=n(r.freeze_end_tick||r.start_tick||min);update()};$('roundlist').append(b)});$('voice').textContent=D.voice?.message||'Ses çıkarımı bekleniyor.';draw();update()}
-function draw(){let c=$('radar'),r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;let x=c.getContext('2d');x.scale(d,d);let w=r.width,h=r.height;x.fillStyle='#142130';x.fillRect(0,0,w,h);x.strokeStyle='#26394d';for(let i=1;i<12;i++){x.beginPath();x.moveTo(i*w/12,0);x.lineTo(i*w/12,h);x.stroke();x.beginPath();x.moveTo(0,i*h/12);x.lineTo(w,i*h/12);x.stroke()}let arr=snaps.filter(p=>Math.abs(n(p.tick)-tick)<rate*.8&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)));if(!arr.length){$('mapnote').textContent='Bu zaman noktasında konum örneği yok';return}let xs=arr.map(p=>n(p.x)),ys=arr.map(p=>n(p.y)),a=Math.min(...xs),b=Math.max(...xs),c1=Math.min(...ys),c2=Math.max(...ys);arr.forEach(p=>{let px=20+(n(p.x)-a)/(b-a||1)*(w-40),py=h-20-(n(p.y)-c1)/(c2-c1||1)*(h-40),side=(p.side||'').toLowerCase(),col=side.includes('terror')&&!side.includes('counter')?'#ffad5c':'#58a6ff';x.fillStyle=col;x.beginPath();x.arc(px,py,6,0,7);x.fill();x.fillStyle='white';x.font='10px sans-serif';x.fillText((p.name||'').slice(0,12),px+8,py+3)});$('mapnote').textContent=(D.header?.map_name||'CS2')+' · '+fmt(Math.max(0,(tick-matchStart)/rate))}
+function draw(){
+let c=$('radar'),r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;
+c.width=r.width*d;c.height=r.height*d;
+let x=c.getContext('2d');x.scale(d,d);
+let w=r.width,h=r.height;
+x.fillStyle='#142130';x.fillRect(0,0,w,h);
+x.strokeStyle='#26394d';
+for(let i=1;i<12;i++){
+ x.beginPath();x.moveTo(i*w/12,0);x.lineTo(i*w/12,h);x.stroke();
+ x.beginPath();x.moveTo(0,i*h/12);x.lineTo(w,i*h/12);x.stroke();
+}
+// Pick exactly one nearest snapshot for each player. Never render a time-window
+// of snapshots simultaneously, which caused duplicate player markers.
+const nearest=new Map();
+for(const p of snaps){
+ const name=String(p.name||p.steamid||p.player_name||'');
+ const px=Number(p.x),py=Number(p.y),pt=Number(p.tick);
+ if(!name||!Number.isFinite(px)||!Number.isFinite(py)||!Number.isFinite(pt))continue;
+ const delta=Math.abs(pt-tick);
+ if(delta>rate*0.35)continue;
+ const prev=nearest.get(name);
+ if(!prev||delta<prev.delta)nearest.set(name,{p,delta});
+}
+const arr=[...nearest.values()].map(v=>v.p);
+if(!arr.length){
+ $('mapnote').textContent='Bu tick için oyuncu konumu bulunamadı';
+ return;
+}
+const xs=arr.map(p=>Number(p.x)),ys=arr.map(p=>Number(p.y));
+const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+arr.forEach(p=>{
+ const px=24+(Number(p.x)-minX)/(maxX-minX||1)*(w-48);
+ const py=h-24-(Number(p.y)-minY)/(maxY-minY||1)*(h-48);
+ const side=String(p.side||'').toLowerCase();
+ const col=side.includes('terror')&&!side.includes('counter')?'#ffad5c':'#58a6ff';
+ x.fillStyle=col;x.beginPath();x.arc(px,py,5.5,0,7);x.fill();
+ x.fillStyle='white';x.font='10px sans-serif';
+ x.fillText(nameShort(p.name||p.player_name||''),px+8,py+3);
+});
+$('mapnote').textContent=(D.header?.map_name||'CS2')+' · '+fmt(Math.max(0,(tick-matchStart)/rate))+' · '+arr.length+' oyuncu';
+}
+function nameShort(v){return String(v||'').slice(0,14)}
+
 function update(){tick=Math.max(min,Math.min(max,tick));$('seek').value=tick;$('clock').textContent=fmt(Math.max(0,(tick-matchStart)/rate));let r=rounds.find(r=>tick>=n(r.start_tick)&&tick<=n(r.end_tick));$('roundlabel').textContent='ROUND '+(r?.round_num||'—');draw()}
 $('seek').oninput=e=>{tick=n(e.target.value);update()};$('toggle').onclick=()=>{playing=!playing;$('toggle').textContent=playing?'Ⅱ Duraklat':'▶ Oynat';if(playing){last=performance.now();const step=t=>{if(!playing)return;tick+=(t-last)/1000*rate*n($('speed').value);last=t;if(tick>=max){tick=max;playing=false;$('toggle').textContent='▶ Oynat'}update();if(playing)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)}else cancelAnimationFrame(raf)};
 function jump(dir){let i=rounds.findIndex(r=>tick>=n(r.start_tick)&&tick<=n(r.end_tick));i=Math.max(0,Math.min(rounds.length-1,(i<0?0:i)+dir));if(rounds[i])tick=n(rounds[i].freeze_end_tick||rounds[i].start_tick);update()}$('prev').onclick=()=>jump(-1);$('next').onclick=()=>jump(1);window.onresize=()=>D&&draw();
