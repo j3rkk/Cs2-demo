@@ -40,14 +40,34 @@ def parse_job(jid,path,workdir):
         d=Demo(path)
         d.parse()
         with lock: jobs[jid]["message"]="Round, oyuncu ve olay verileri çıkarılıyor…"
+        rounds=rows(d.rounds)
+        kills=rows(d.kills)
+        damages=rows(d.damages)
+        players=rows(d.players)
+        stats=rows(d.stats)
+        grenades=rows(d.grenades)
+        smokes=rows(d.smokes)
+        fires=rows(d.fires)
+        snapshots=rows(d.snapshots(seconds=0.5))
+        # SteamID 0 entries are demo/broadcast controllers, not match participants.
+        players=[p for p in players if str(p.get("steamid","0")) not in ("0","0.0","None") and (p.get("name") or "").lower() not in ("demorecorder","gotv")]
+        # Grenade rows are trajectory samples, not individual throws. Deduplicate by projectile identity.
+        grenade_ids={(g.get("entity_id"),g.get("entity_serial"),g.get("start_tick")) for g in grenades}
+        utility_count=len(grenade_ids)+len(smokes)+len(fires)
+        damage_total=sum(float(x.get("dmg_health") or 0) for x in damages)
+        ct_round_wins=sum(1 for r in rounds if r.get("winner_side")=="counter-terrorist")
+        t_round_wins=sum(1 for r in rounds if r.get("winner_side")=="terrorist")
         result={
           "header":{str(k):safe(v) for k,v in (d.header or {}).items()},
           "tick_rate":float(getattr(d,"tick_rate",64) or 64),
-          "rounds":rows(d.rounds),"kills":rows(d.kills),"players":rows(d.players),
-          "stats":rows(d.stats),"damages":rows(d.damages,2500),
-          "grenades":rows(d.grenades,5000),"smokes":rows(d.smokes,1000),
-          "fires":rows(d.fires,1000),"snapshots":rows(d.snapshots(seconds=0.5),120000),
-          "voice":{"available":False,"message":"FACEIT ses kanalları ayrı çıkarma adımında doğrulanacak; round/tick eşlemesi sonraki aşamada bağlanacak."}
+          "rounds":rounds,"kills":kills,"players":players,"stats":stats,
+          "damages":damages,"grenades":grenades,"smokes":smokes,"fires":fires,
+          "snapshots":snapshots,
+          "summary":{"kill_count":len(kills),"round_count":len(rounds),
+                     "damage_health_total":round(damage_total,1),
+                     "utility_throws_estimate":utility_count,
+                     "ct_side_round_wins":ct_round_wins,"t_side_round_wins":t_round_wins},
+          "voice":{"available":False,"message":"Ses kanalları henüz çıkarılmadı; oyuncu bazlı ses ve round/tick senkronu sonraki aşamada eklenecek."}
         }
         with lock: jobs[jid].update(status="done",message="Analiz tamamlandı.",result=result)
     except Exception as e:
