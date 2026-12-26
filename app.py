@@ -38,7 +38,7 @@ def parse_job(jid,path,workdir):
         with lock: jobs[jid].update(status="parsing",message="Demo verileri okunuyor…")
         from awpy import Demo
         d=Demo(path)
-        d.parse()
+        # Awpy 3.x parses datasets lazily; Demo.parse() does not exist.
         with lock: jobs[jid]["message"]="Round, oyuncu ve olay verileri çıkarılıyor…"
         rounds=rows(d.rounds)
         kills=rows(d.kills)
@@ -48,7 +48,8 @@ def parse_job(jid,path,workdir):
         grenades=rows(d.grenades)
         smokes=rows(d.smokes)
         fires=rows(d.fires)
-        snapshots=rows(d.snapshots(seconds=0.5))
+        tick_rate=float(getattr(d,"tick_rate",64) or 64)
+        snapshots=rows(d.snapshots(every=max(1,int(tick_rate*0.5))))
         # SteamID 0 entries are demo/broadcast controllers, not match participants.
         players=[p for p in players if str(p.get("steamid","0")) not in ("0","0.0","None") and (p.get("name") or "").lower() not in ("demorecorder","gotv")]
         # Grenade rows are trajectory samples, not individual throws. Deduplicate by projectile identity.
@@ -59,7 +60,7 @@ def parse_job(jid,path,workdir):
         t_round_wins=sum(1 for r in rounds if r.get("winner_side")=="terrorist")
         result={
           "header":{str(k):safe(v) for k,v in (d.header or {}).items()},
-          "tick_rate":float(getattr(d,"tick_rate",64) or 64),
+          "tick_rate":tick_rate,
           "rounds":rounds,"kills":kills,"players":players,"stats":stats,
           "damages":damages,"grenades":grenades,"smokes":smokes,"fires":fires,
           "snapshots":snapshots,
