@@ -38,6 +38,7 @@ def parse_job(jid,path,workdir):
         with lock: jobs[jid].update(status="parsing",message="Demo verileri okunuyor…")
         from awpy import Demo
         d=Demo(path)
+        d.parse()
         with lock: jobs[jid]["message"]="Round, oyuncu ve olay verileri çıkarılıyor…"
         result={
           "header":{str(k):safe(v) for k,v in (d.header or {}).items()},
